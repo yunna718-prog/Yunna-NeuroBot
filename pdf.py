@@ -9,16 +9,28 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _FONTS = os.path.join(_HERE, "fonts")
-_REG = "DejaVu"
-_BOLD = "DejaVu-Bold"
+
+# Montserrat — заголовки, Inter — текст
+_HEAD = "Montserrat-SemiBold"
+_HEAD_B = "Montserrat-Bold"
+_BODY = "Inter-Regular"
+_BODY_M = "Inter-Medium"
+_REG = _BODY
+_BOLD = _HEAD
 
 
 def _ensure_fonts():
-    if _REG not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont(_REG, os.path.join(_FONTS, "DejaVuSans.ttf")))
-        pdfmetrics.registerFont(TTFont(_BOLD, os.path.join(_FONTS, "DejaVuSans-Bold.ttf")))
-        from reportlab.pdfbase.pdfmetrics import registerFontFamily
-        registerFontFamily(_REG, normal=_REG, bold=_BOLD, italic=_REG, boldItalic=_BOLD)
+    names = pdfmetrics.getRegisteredFontNames()
+    for name, fn in [
+        ("Montserrat-SemiBold", "Montserrat-SemiBold.ttf"),
+        ("Montserrat-Bold", "Montserrat-Bold.ttf"),
+        ("Montserrat-Regular", "Montserrat-Regular.ttf"),
+        ("Inter-Regular", "Inter-Regular.ttf"),
+        ("Inter-Medium", "Inter-Medium.ttf"),
+        ("Inter-SemiBold", "Inter-SemiBold.ttf"),
+    ]:
+        if name not in names:
+            pdfmetrics.registerFont(TTFont(name, os.path.join(_FONTS, fn)))
 
 
 def _wrap(c, text, max_width, size=9.5, font=_REG):
@@ -37,18 +49,18 @@ def _wrap(c, text, max_width, size=9.5, font=_REG):
     return lines
 
 
-# Палитра — с сайта Юнны (fifth-adaptive-panther.tilda.ws)
-BG      = HexColor("#1F1F1F")   # основной фон
-CARD    = HexColor("#2A2A2A")   # карточки
-INK     = HexColor("#FFFFFF")   # основной текст
-INK_SOFT= HexColor("#C9C2CC")   # приглушённый текст
+# Палитра — светлая, по цветам сайта Юнны (fifth-adaptive-panther.tilda.ws)
+BG      = HexColor("#FAF8F6")   # фон страницы — тёплый светлый
+CARD    = HexColor("#FFFFFF")   # карточки
+INK     = HexColor("#1F1F1F")   # текст
+INK_SOFT= HexColor("#6B6470")   # приглушённый текст
 PURP    = HexColor("#8F5C9D")   # фирменный акцент
 PURP_LT = HexColor("#C374C3")   # светлый акцент
-PURP_BG = HexColor("#3A2A40")   # плашка-подложка
-LINE    = HexColor("#4A414D")   # линии
-CREAM   = HexColor("#F2F0ED")   # светлый фон-подложка
-GREEN   = HexColor("#7FB685")
-RED     = HexColor("#D98A80")
+PURP_BG = HexColor("#F1E7F4")   # подложка акцентная
+LINE    = HexColor("#E6E0E4")   # линии и рамки
+CREAM   = HexColor("#F2F0ED")   # нейтральная подложка
+GREEN   = HexColor("#6E9B72")
+RED     = HexColor("#B5645A")
 
 
 def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
@@ -74,7 +86,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
 
     def block_title(txt, sub=None):
         c.setFillColor(INK)
-        c.setFont(_BOLD, 17)
+        c.setFont(_HEAD_B, 17)
         c.drawString(20 * mm, H - 32 * mm, txt)
         if sub:
             c.setFillColor(INK_SOFT)
@@ -87,7 +99,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
     # ---------- СТРАНИЦА 1: титул + карта влияния ----------
     page()
     c.setFillColor(PURP_LT)
-    c.setFont(_BOLD, 28)
+    c.setFont(_HEAD_B, 27)
     c.drawString(20 * mm, H - 48 * mm, title)
     c.setFillColor(INK_SOFT)
     c.setFont(_REG, 11)
@@ -109,7 +121,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
 
     # --- КАРТА ВЛИЯНИЯ (вместо пирамиды) ---
     c.setFillColor(INK)
-    c.setFont(_BOLD, 13)
+    c.setFont(_HEAD_B, 13)
     c.drawString(20 * mm, H - 108 * mm, "КАРТА ВЛИЯНИЯ")
 
     cx, cy = W / 2, H - 158 * mm
@@ -134,8 +146,8 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
     main_block = main.get("block") or (top_blocks or [""])[0]
     c.setFillColor(PURP)
     c.circle(cx, cy, 17 * mm, fill=1, stroke=0)
-    c.setFillColor(CREAM)
-    c.setFont(_BOLD, 8.5)
+    c.setFillColor(HexColor("#FFFFFF"))
+    c.setFont(_HEAD, 8.5)
     words = main_block.split()
     lines, cur = [], ""
     for w in words:
@@ -154,12 +166,12 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
     # узлы с подписями
     for name, pct, nx, ny in nodes:
         is_main = name == main_block
-        c.setFillColor(PURP_LT if is_main else CARD)
-        c.setStrokeColor(PURP_LT if is_main else LINE)
+        c.setFillColor(PURP_BG if is_main else CARD)
+        c.setStrokeColor(PURP if is_main else LINE)
         c.setLineWidth(1.2)
         c.roundRect(nx - NODE_W / 2, ny - NODE_H / 2, NODE_W, NODE_H, 2 * mm, fill=1, stroke=1)
         c.setFillColor(INK)
-        c.setFont(_BOLD, 8)
+        c.setFont(_HEAD, 8)
         nm = name
         if c.stringWidth(nm, _BOLD, 8) > (NODE_W - 4 * mm):
             while len(nm) > 4 and c.stringWidth(nm + "…", _BOLD, 8) > (NODE_W - 4 * mm):
@@ -167,7 +179,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
             nm += "…"
         c.drawCentredString(nx, ny + 1.5 * mm, nm)
         c.setFillColor(INK_SOFT)
-        c.setFont(_REG, 7.5)
+        c.setFont(_BODY_M, 7.5)
         c.drawCentredString(nx, ny - 4 * mm, f"{pct}%")
 
     c.setFillColor(INK_SOFT)
@@ -207,7 +219,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
     y = H - 64 * mm
     for name, pct, _v in detail:
         c.setFillColor(INK)
-        c.setFont(_BOLD, 11)
+        c.setFont(_HEAD, 11)
         c.drawString(20 * mm, y, name)
         c.setFillColor(INK_SOFT)
         c.setFont(_REG, 9.5)
@@ -222,7 +234,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
 
     y -= 2 * mm
     c.setFillColor(INK)
-    c.setFont(_BOLD, 13)
+    c.setFont(_HEAD_B, 13)
     c.drawString(20 * mm, y, "ЧТО ЗА ГЛАВНЫМ БЛОКОМ")
     y -= 10 * mm
     c.setFillColor(INK)
@@ -235,7 +247,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
 
     # ---------- СТРАНИЦА 4: программы ----------
     page()
-    block_title("ЧТО ПОМОЖЕТ ИМЕННО ТЕБЕ", "Подобрано по твоим ответам")
+    block_title("С ЧЕМ МОЖНО РАБОТАТЬ ДАЛЬШЕ", "Форматы под твои ответы")
     y = H - 62 * mm
     if programs:
         for i, p in enumerate(programs, 1):
@@ -248,7 +260,7 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
             c.roundRect(18 * mm, y - card_h, W - 36 * mm, card_h, 3 * mm, fill=1, stroke=1)
 
             c.setFillColor(PURP_LT)
-            c.setFont(_BOLD, 12)
+            c.setFont(_HEAD, 12.5)
             c.drawString(24 * mm, y - 2 * mm, p["title"])
             meta = p.get("format", "")
             if p.get("price"):
@@ -278,15 +290,14 @@ def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
 
     y -= 2 * mm
     c.setFillColor(INK)
-    c.setFont(_BOLD, 13)
-    c.drawString(20 * mm, y, "С ЧЕГО НАЧАТЬ")
+    c.setFont(_HEAD_B, 13)
+    c.drawString(20 * mm, y, "КАК УСТРОЕН ГЛАВНЫЙ БЛОК")
     y -= 9 * mm
     steps = [
-        "Назовите главный блок — не «исправьте», а назовите.",
-        "Найдите его в теле: обычно это грудь или живот.",
-        "Скажите вслух то, что он говорит, — как слова другого человека.",
-        "Спросите: что он защищает? Обычно — вас.",
-        "Освободите место под желание и дайте ему разрешение.",
+        "Как устроен главный блок — видно по тому, что он говорит.",
+        "Что он защищает — обычно это вас.",
+        "Что освобождается, когда запрет снимается.",
+        "Что меняется в первую неделю.",
     ]
     for s in steps:
         c.setFillColor(INK)

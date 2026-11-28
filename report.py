@@ -35,7 +35,7 @@ def build_report(answers):
     lines.append("")
 
     if res["programs"]:
-        lines.append("ЧТО ПОМОЖЕТ ИМЕННО ТЕБЕ")
+        lines.append("С ЧЕМ МОЖНО РАБОТАТЬ ДАЛЬШЕ")
         for p in res["programs"]:
             head = p["title"]
             if p.get("format"):
@@ -48,6 +48,6 @@ def build_report(answers):
                 lines.append(p["note"])
             lines.append("")
 
-    lines.append("Это не приговор — это точка, с которой можно работать.")
+    lines.append("Это не приговор. Это точка, с которой можно начать.")
 
     return "\n".join(lines), detail, top, res

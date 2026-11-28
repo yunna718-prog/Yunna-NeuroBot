@@ -24,7 +24,7 @@ user_data = {}
 REMINDER_TEXT = (
     "Юнна напоминает: твой разбор уже готов.\n\n"
     "Посмотри его и реши, что делать с главным блоком. "
-    "Вернись к разбору, когда будешь готова работать с ним."
+    "Твой разбор ждёт тебя."
 )
 
 
@@ -244,7 +244,7 @@ async def finish(uid: int):
     await bot.send_document(
         uid,
         FSInputFile(pdf_buf, filename="tvoy-razbor.pdf", mime_type="application/pdf"),
-        caption="Персональная карточка разбора. Сохрани и вернись, когда будешь готова работать с главным блоком.",
+        caption="Персональная карточка разбора.",
     )
     user_data.pop(uid, None)
 
