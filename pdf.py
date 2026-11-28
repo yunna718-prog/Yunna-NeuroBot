@@ -1,4 +1,5 @@
-import io, os
+# -*- coding: utf-8 -*-
+import io, os, math
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.colors import HexColor
 from reportlab.lib.units import mm
@@ -36,128 +37,264 @@ def _wrap(c, text, max_width, size=9.5, font=_REG):
     return lines
 
 
-def build_pdf(title, detail, top_blocks, advice_map, username=""):
+# Палитра — с сайта Юнны (fifth-adaptive-panther.tilda.ws)
+BG      = HexColor("#1F1F1F")   # основной фон
+CARD    = HexColor("#2A2A2A")   # карточки
+INK     = HexColor("#FFFFFF")   # основной текст
+INK_SOFT= HexColor("#C9C2CC")   # приглушённый текст
+PURP    = HexColor("#8F5C9D")   # фирменный акцент
+PURP_LT = HexColor("#C374C3")   # светлый акцент
+PURP_BG = HexColor("#3A2A40")   # плашка-подложка
+LINE    = HexColor("#4A414D")   # линии
+CREAM   = HexColor("#F2F0ED")   # светлый фон-подложка
+GREEN   = HexColor("#7FB685")
+RED     = HexColor("#D98A80")
+
+
+def build_pdf(title, detail, top_blocks, advice_map, username="", res=None):
+    """detail: [(block, pct, sum)], top_blocks: [names], res: результат analyze()"""
     _ensure_fonts()
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     W, H = A4
-    BG = HexColor("#1B1033")
-    YEL = HexColor("#F5C542")
-    WHT = HexColor("#FFFFFF")
-    GRY = HexColor("#B9AECD")
-    VIO = HexColor("#3B2566")
-    DARK = HexColor("#241542")
+    res = res or {}
+    findings = res.get("findings", [])
+    programs = res.get("programs", [])
+    main = res.get("main", {})
+    overall = res.get("overall", 0)
 
     def page():
         c.setFillColor(BG)
         c.rect(0, 0, W, H, fill=1, stroke=0)
 
     def footer(n):
-        c.setFillColor(GRY)
+        c.setFillColor(INK_SOFT)
         c.setFont(_REG, 8)
         c.drawCentredString(W / 2, 12 * mm, f"Юнна Султанова • нейрогипнолог • {n}")
 
-    # 1
+    def block_title(txt, sub=None):
+        c.setFillColor(INK)
+        c.setFont(_BOLD, 17)
+        c.drawString(20 * mm, H - 32 * mm, txt)
+        if sub:
+            c.setFillColor(INK_SOFT)
+            c.setFont(_REG, 10)
+            c.drawString(20 * mm, H - 40 * mm, sub)
+        c.setStrokeColor(PURP)
+        c.setLineWidth(1)
+        c.line(20 * mm, H - 46 * mm, W - 20 * mm, H - 46 * mm)
+
+    # ---------- СТРАНИЦА 1: титул + карта влияния ----------
     page()
-    c.setFillColor(YEL)
-    c.setFont(_BOLD, 30)
-    c.drawString(20 * mm, H - 55 * mm, title)
-    c.setFillColor(WHT)
-    c.setFont(_REG, 13)
-    c.drawString(20 * mm, H - 68 * mm, "Денежные убеждения • INNERCODE MONEY")
-    c.setStrokeColor(YEL)
-    c.setLineWidth(0.6)
-    c.line(20 * mm, H - 74 * mm, W - 20 * mm, H - 74 * mm)
-    c.setFillColor(GRY)
+    c.setFillColor(PURP_LT)
+    c.setFont(_BOLD, 28)
+    c.drawString(20 * mm, H - 48 * mm, title)
+    c.setFillColor(INK_SOFT)
     c.setFont(_REG, 11)
-    c.drawString(20 * mm, H - 88 * mm, f"Подготовлено для: @{username}" if username else "Персональный разбор")
-    y = H - 110 * mm
-    for name, pct, _v in detail:
-        c.setFillColor(YEL)
-        c.setFont(_BOLD, 12)
-        c.drawString(20 * mm, y, name)
-        c.setFillColor(GRY)
-        c.setFont(_REG, 10)
-        c.drawRightString(W - 20 * mm, y, f"{pct}%")
-        c.setFillColor(VIO)
-        c.rect(20 * mm, y - 6 * mm, (W - 40 * mm) * pct / 100, 3 * mm, fill=1, stroke=0)
-        c.setFillColor(DARK)
-        c.rect(20 * mm + (W - 40 * mm) * pct / 100, y - 6 * mm, (W - 40 * mm) * (1 - pct / 100), 3 * mm, fill=1, stroke=0)
-        y -= 16 * mm
+    c.drawString(20 * mm, H - 58 * mm, "Персональный разбор • INNERCODE MONEY")
+    c.setStrokeColor(LINE)
+    c.setLineWidth(0.8)
+    c.line(20 * mm, H - 64 * mm, W - 20 * mm, H - 64 * mm)
+
+    # Общий уровень — крупная плашка
+    c.setFillColor(CARD)
+    c.setStrokeColor(LINE)
+    c.roundRect(20 * mm, H - 92 * mm, W - 40 * mm, 22 * mm, 3 * mm, fill=1, stroke=1)
+    c.setFillColor(INK_SOFT)
+    c.setFont(_REG, 10)
+    c.drawString(26 * mm, H - 78 * mm, "Общий уровень ограничений")
+    c.setFillColor(PURP_LT if overall >= 50 else GREEN)
+    c.setFont(_BOLD, 22)
+    c.drawRightString(W - 26 * mm, H - 80 * mm, f"{overall}%")
+
+    # --- КАРТА ВЛИЯНИЯ (вместо пирамиды) ---
+    c.setFillColor(INK)
+    c.setFont(_BOLD, 13)
+    c.drawString(20 * mm, H - 108 * mm, "КАРТА ВЛИЯНИЯ")
+
+    cx, cy = W / 2, H - 158 * mm
+    R = 41 * mm
+    NODE_W, NODE_H = 43 * mm, 14 * mm
+    nodes = []
+    for i, (name, pct, _v) in enumerate(detail[:4]):
+        ang = math.radians(90 + i * 90)
+        nx = cx + R * math.cos(ang)
+        ny = cy + R * math.sin(ang) * 0.80
+        nodes.append((name, pct, nx, ny))
+
+    # связи от центра
+    for name, pct, nx, ny in nodes:
+        c.setStrokeColor(LINE)
+        c.setLineWidth(1.4)
+        c.line(cx, cy, nx, ny)
+        c.setFillColor(PURP if name in (top_blocks or []) else LINE)
+        c.circle(nx, ny, 1.6 * mm, fill=1, stroke=0)
+
+    # центральный узел — главный блок
+    main_block = main.get("block") or (top_blocks or [""])[0]
+    c.setFillColor(PURP)
+    c.circle(cx, cy, 17 * mm, fill=1, stroke=0)
+    c.setFillColor(CREAM)
+    c.setFont(_BOLD, 8.5)
+    words = main_block.split()
+    lines, cur = [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if c.stringWidth(t, _BOLD, 8.5) <= 28 * mm:
+            cur = t
+        else:
+            if cur: lines.append(cur)
+            cur = w
+    if cur: lines.append(cur)
+    for i, ln in enumerate(lines):
+        c.drawCentredString(cx, cy + 2 * mm - i * 4.2 * mm, ln)
+    c.setFont(_REG, 7)
+    c.drawCentredString(cx, cy - 11 * mm, "главный блок")
+
+    # узлы с подписями
+    for name, pct, nx, ny in nodes:
+        is_main = name == main_block
+        c.setFillColor(PURP_LT if is_main else CARD)
+        c.setStrokeColor(PURP_LT if is_main else LINE)
+        c.setLineWidth(1.2)
+        c.roundRect(nx - NODE_W / 2, ny - NODE_H / 2, NODE_W, NODE_H, 2 * mm, fill=1, stroke=1)
+        c.setFillColor(INK)
+        c.setFont(_BOLD, 8)
+        nm = name
+        if c.stringWidth(nm, _BOLD, 8) > (NODE_W - 4 * mm):
+            while len(nm) > 4 and c.stringWidth(nm + "…", _BOLD, 8) > (NODE_W - 4 * mm):
+                nm = nm[:-1]
+            nm += "…"
+        c.drawCentredString(nx, ny + 1.5 * mm, nm)
+        c.setFillColor(INK_SOFT)
+        c.setFont(_REG, 7.5)
+        c.drawCentredString(nx, ny - 4 * mm, f"{pct}%")
+
+    c.setFillColor(INK_SOFT)
+    c.setFont(_REG, 8.5)
+    c.drawString(20 * mm, H - 207 * mm, "Центр — твой главный блок. Круги вокруг — что его усиливает.")
     footer(1)
     c.showPage()
 
-    # 2
+    # ---------- СТРАНИЦА 2: что говорят ответы ----------
     page()
-    c.setFillColor(YEL)
-    c.setFont(_BOLD, 18)
-    c.drawString(20 * mm, H - 35 * mm, "ЧТО ЗА ЭТИМ СТОИТ")
-    y = H - 55 * mm
-    for name, pct, _v in detail:
-        c.setFillColor(WHT)
-        c.setFont(_BOLD, 12)
-        c.drawString(20 * mm, y, f"{name} — {pct}%")
-        c.setFillColor(GRY)
-        c.setFont(_REG, 9.5)
-        for line in _wrap(c, advice_map.get(name, ""), W - 40 * mm):
-            y -= 5 * mm
-            c.drawString(20 * mm, y, line)
-        y -= 9 * mm
+    block_title("ЧТО ГОВОРЯТ ТВОИ ОТВЕТЫ", "Разбор по каждому ответу — не общий шаблон")
+    y = H - 62 * mm
+    if findings:
+        for f in findings:
+            c.setFillColor(PURP_LT)
+            c.circle(22 * mm, y + 1.6 * mm, 1.4 * mm, fill=1, stroke=0)
+            c.setFillColor(INK)
+            c.setFont(_REG, 10.5)
+            for line in _wrap(c, f["text"], W - 50 * mm, 10.5):
+                c.drawString(27 * mm, y, line)
+                y -= 5.6 * mm
+            c.setFillColor(INK_SOFT)
+            c.setFont(_REG, 8.5)
+            c.drawString(27 * mm, y, f"— {f['block']}")
+            y -= 9 * mm
+    else:
+        c.setFillColor(INK_SOFT)
+        c.setFont(_REG, 10.5)
+        c.drawString(20 * mm, y, "Твои ответы ровные — явного одного блока не выделяется.")
+        y -= 8 * mm
     footer(2)
     c.showPage()
 
-    # 3
+    # ---------- СТРАНИЦА 3: блоки и проценты ----------
     page()
-    c.setFillColor(YEL)
-    c.setFont(_BOLD, 18)
-    c.drawString(20 * mm, H - 35 * mm, "ЧТО ДЕЛАТЬ ДАЛЬШЕ")
-    y = H - 55 * mm
-    steps = [
-        "1. Назовите главный блок. Не «исправьте» — назовите.",
-        "2. Найдитесь в теле, где он живёт. Обычно это грудь или живот.",
-        "3. Скажите вслух то, что он говорит, — как будто это слова другого человека.",
-        "4. Спросите: что он защищает? Обычно — вас.",
-        "5. Освободите место под желание и дайте ему разрешение.",
-    ]
-    for s in steps:
-        c.setFillColor(GRY)
-        c.setFont(_REG, 11)
-        for line in _wrap(c, s, W - 40 * mm, 11):
-            c.drawString(20 * mm, y, line)
-            y -= 6 * mm
-        y -= 3 * mm
+    block_title("ЧЕТЫРЕ БЛОКА", "Доля ограничений по каждому направлению")
+    y = H - 64 * mm
+    for name, pct, _v in detail:
+        c.setFillColor(INK)
+        c.setFont(_BOLD, 11)
+        c.drawString(20 * mm, y, name)
+        c.setFillColor(INK_SOFT)
+        c.setFont(_REG, 9.5)
+        c.drawRightString(W - 20 * mm, y, f"{pct}%")
+        bar_w = W - 40 * mm
+        c.setFillColor(PURP_BG)
+        c.roundRect(20 * mm, y - 7 * mm, bar_w, 3.4 * mm, 1.7 * mm, fill=1, stroke=0)
+        col = RED if pct >= 60 else (PURP_LT if pct >= 30 else GREEN)
+        c.setFillColor(col)
+        c.roundRect(20 * mm, y - 7 * mm, max(bar_w * pct / 100, 1.5 * mm), 3.4 * mm, 1.7 * mm, fill=1, stroke=0)
+        y -= 17 * mm
+
+    y -= 2 * mm
+    c.setFillColor(INK)
+    c.setFont(_BOLD, 13)
+    c.drawString(20 * mm, y, "ЧТО ЗА ГЛАВНЫМ БЛОКОМ")
+    y -= 10 * mm
+    c.setFillColor(INK)
+    c.setFont(_REG, 10)
+    for line in _wrap(c, advice_map.get(main_block, ""), W - 40 * mm, 10):
+        c.drawString(20 * mm, y, line)
+        y -= 5.5 * mm
     footer(3)
     c.showPage()
 
-    # 4
+    # ---------- СТРАНИЦА 4: программы ----------
     page()
-    c.setFillColor(YEL)
-    c.setFont(_BOLD, 18)
-    c.drawString(20 * mm, H - 35 * mm, "ТВОЯ ПИРАМИДА")
-    levels = [("Пирамида денег", 90), ("Окно возможностей", 70), ("Действие", 50), ("Способность", 30)]
-    base_y = H - 60 * mm
-    for i, (label, w) in enumerate(levels):
-        bw = (W - 40 * mm) * w / 100
-        x = (W - bw) / 2
-        y = base_y - i * 16 * mm
-        c.setFillColor(VIO if i % 2 == 0 else HexColor("#2C1A52"))
-        c.rect(x, y, bw, 12 * mm, fill=1, stroke=0)
-        c.setFillColor(WHT)
-        c.setFont(_BOLD, 10)
-        c.drawCentredString(W / 2, y + 4.5 * mm, label)
-    c.setFillColor(YEL)
-    c.setFont(_BOLD, 14)
-    c.drawString(20 * mm, H - 150 * mm, "Следующий шаг")
-    c.setFillColor(WHT)
-    c.setFont(_REG, 11)
-    c.drawString(20 * mm, H - 162 * mm, "Посмотрите разбор на сессии: работаем с главным блоком")
-    c.drawString(20 * mm, H - 168 * mm, "напрямую, через погружение в состояние.")
-    c.setFillColor(YEL)
+    block_title("ЧТО ПОМОЖЕТ ИМЕННО ТЕБЕ", "Подобрано по твоим ответам")
+    y = H - 62 * mm
+    if programs:
+        for i, p in enumerate(programs, 1):
+            why_lines = _wrap(c, p["why"], W - 48 * mm, 9.5)
+            note_lines = _wrap(c, p.get("note", ""), W - 48 * mm, 8.5) if p.get("note") else []
+            card_h = 16 * mm + len(why_lines) * 4.9 * mm + (len(note_lines) * 4.4 * mm + 1.5 * mm if note_lines else 0) + 5 * mm
+
+            c.setFillColor(CARD)
+            c.setStrokeColor(LINE)
+            c.roundRect(18 * mm, y - card_h, W - 36 * mm, card_h, 3 * mm, fill=1, stroke=1)
+
+            c.setFillColor(PURP_LT)
+            c.setFont(_BOLD, 12)
+            c.drawString(24 * mm, y - 2 * mm, p["title"])
+            meta = p.get("format", "")
+            if p.get("price"):
+                meta = (meta + " • " if meta else "") + p["price"]
+            c.setFillColor(INK_SOFT)
+            c.setFont(_REG, 9)
+            c.drawString(24 * mm, y - 9 * mm, meta)
+            c.setFillColor(INK)
+            c.setFont(_REG, 9.5)
+            yy = y - 16 * mm
+            for line in why_lines:
+                c.drawString(24 * mm, yy, line)
+                yy -= 4.9 * mm
+            if note_lines:
+                yy -= 1.5 * mm
+                c.setFillColor(PURP_LT)
+                c.setFont(_REG, 8.5)
+                for line in note_lines:
+                    c.drawString(24 * mm, yy, line)
+                    yy -= 4.4 * mm
+            y -= card_h + 4 * mm
+    else:
+        c.setFillColor(INK_SOFT)
+        c.setFont(_REG, 10.5)
+        c.drawString(20 * mm, y, "Здесь появятся программы под твои ответы.")
+        y -= 8 * mm
+
+    y -= 2 * mm
+    c.setFillColor(INK)
     c.setFont(_BOLD, 13)
-    c.drawString(20 * mm, 40 * mm, "@Yunna_Sultanova")
-    c.setFillColor(GRY)
-    c.setFont(_REG, 9)
-    c.drawString(20 * mm, 33 * mm, "Нейрогипноз • сила мысли • исполнение желания")
+    c.drawString(20 * mm, y, "С ЧЕГО НАЧАТЬ")
+    y -= 9 * mm
+    steps = [
+        "Назовите главный блок — не «исправьте», а назовите.",
+        "Найдите его в теле: обычно это грудь или живот.",
+        "Скажите вслух то, что он говорит, — как слова другого человека.",
+        "Спросите: что он защищает? Обычно — вас.",
+        "Освободите место под желание и дайте ему разрешение.",
+    ]
+    for s in steps:
+        c.setFillColor(INK)
+        c.setFont(_REG, 10)
+        for line in _wrap(c, s, W - 40 * mm, 10):
+            c.drawString(20 * mm, y, line)
+            y -= 5.4 * mm
+        y -= 2 * mm
     footer(4)
     c.showPage()
 

@@ -14,17 +14,7 @@ logging.getLogger("aiogram.event").setLevel(logging.WARNING)
 
 API_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
-USERNAME = os.getenv("CONTACT_USERNAME", "Yunna_Sultanova")
-
-def md_escape(text: str) -> str:
-    """Экранирует символы, которые Telegram считает Markdown-разметкой."""
-    for ch in ("_", "*", "`", "["):
-        text = text.replace(ch, "\\" + ch)
-    return text
-
-
-SESSION_LINK = "https://t.me/" + USERNAME
-SESSION_TEXT = "Запись на сессию — " + md_escape("@" + USERNAME)
+ADMIN_NAME = os.getenv("ADMIN_NAME", "Юнна")
 
 bot = Bot(token=API_TOKEN)
 dp = Dispatcher()
@@ -34,7 +24,7 @@ user_data = {}
 REMINDER_TEXT = (
     "Юнна напоминает: твой разбор уже готов.\n\n"
     "Посмотри его и реши, что делать с главным блоком. "
-    "Запись на сессию — https://t.me/" + USERNAME
+    "Вернись к разбору, когда будешь готова работать с ним."
 )
 
 
@@ -58,8 +48,8 @@ async def set_menu():
 async def cmd_help(message: Message):
     await message.answer(
         "Это диагностика денежных убеждений.\n\n"
-        "15 коротких утверждений — честные ответы, без правильных. "
-        "В конце ты получишь персональный разбор: главный блок, его проявление и что с ним делать.\n\n"
+        "16 коротких утверждений — честные ответы, без правильных. "
+        "В конце ты получишь персональный разбор: что именно в тебе сработало и что с этим делать.\n\n"
         "Нажми «Начать» — и мы начнём.",
         reply_markup=MAIN_MENU,
     )
@@ -69,8 +59,8 @@ async def cmd_help(message: Message):
 async def cmd_start(message: Message):
     await message.answer(
         "Привет. Это диагностика денежных убеждений.\n\n"
-        "15 коротких утверждений. Нет правильных ответов — есть честные. "
-        "В конце ты получишь персональный разбор: главный блок, его проявление и что с ним делать.\n\n"
+        "16 коротких утверждений. Нет правильных ответов — есть честные. "
+        "В конце ты получишь персональный разбор: что именно в тебе сработало и что с этим делать.\n\n"
         "Погружайся в состояние, не торопись.",
         reply_markup=MAIN_MENU,
     )
@@ -100,7 +90,7 @@ async def menu_ask(message: Message):
     user_data[message.from_user.id] = {"awaiting_question": True}
     await message.answer(
         "Напиши свой вопрос — я передам его Юнне.\n\n"
-        "Можно спросить что угодно: про блок, про деньги, про запись на сессию."
+        "Можно спросить что угодно: про блок, про деньги, про свои ощущения."
     )
 
 
@@ -236,7 +226,7 @@ async def finish(uid: int):
         await bot.send_message(uid, "Что-то пошло не так, начни заново /start")
         user_data.pop(uid, None)
         return
-    text, detail, top = build_report(answers)
+    text, detail, top, res = build_report(answers)
     username = ""
     try:
         chat = await bot.get_chat(uid)
@@ -246,24 +236,15 @@ async def finish(uid: int):
     storage.save_answers(uid, username, answers)
     storage.save_report(uid, text, top)
 
-    pdf_buf = build_pdf("ТВОЙ РАЗБОР", detail, top, BLOCK_ADVICE, username)
+    pdf_buf = build_pdf("ТВОЙ РАЗБОР", detail, top, BLOCK_ADVICE, username, res=res)
 
-    session_md = "[" + md_escape("@" + USERNAME) + "](" + SESSION_LINK + ")"
-    lines = ["*Готово. Твой разбор:*", "", text, "", "Сессия: " + session_md]
-    for i, (name, pct, _v) in enumerate(detail, 1):
-        lines.append(f"{i}. {name} — {pct}%")
+    lines = ["*Готово. Твой разбор:*", "", text]
     await bot.send_message(uid, "\n".join(lines), parse_mode="Markdown")
 
     await bot.send_document(
         uid,
         FSInputFile(pdf_buf, filename="tvoy-razbor.pdf", mime_type="application/pdf"),
         caption="Персональная карточка разбора. Сохрани и вернись, когда будешь готова работать с главным блоком.",
-    )
-    await bot.send_message(
-        uid,
-        f"Главный блок — *{top[0]}*.\n\n"
-        f"Если хочешь разобрать его напрямую, через погружение в состояние — записывайся: {session_md}",
-        parse_mode="Markdown",
     )
     user_data.pop(uid, None)
 
