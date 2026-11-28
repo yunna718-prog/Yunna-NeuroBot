@@ -1,7 +1,8 @@
 import asyncio, os, logging
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile, KeyboardButton, ReplyKeyboardMarkup
 from aiogram.filters import Command
+from aiogram.types import BotCommand, MenuButtonCommands
 
 from questions import QUESTIONS, BLOCKS, SCALE, SCALE_LABELS, FREE_TEXT_WEIGHT, BLOCK_ADVICE
 from report import build_report
@@ -27,6 +28,33 @@ REMINDER_TEXT = (
 )
 
 
+MAIN_MENU = ReplyKeyboardMarkup(
+    keyboard=[[KeyboardButton(text="Начать"), KeyboardButton(text="Задать вопрос")]],
+    resize_keyboard=True,
+)
+
+
+async def set_menu():
+    await bot.set_my_commands([
+        BotCommand(command="start", description="Начать диагностику"),
+        BotCommand(command="help", description="Как это работает"),
+    ])
+    await bot.set_chat_menu_button(
+        menu_button=MenuButtonCommands(commands=["start", "help"])
+    )
+
+
+@dp.message(Command("help"))
+async def cmd_help(message: Message):
+    await message.answer(
+        "Это диагностика денежных убеждений.\n\n"
+        "15 коротких утверждений — честные ответы, без правильных. "
+        "В конце ты получишь персональный разбор: главный блок, его проявление и что с ним делать.\n\n"
+        "Нажми «Начать» — и мы начнём.",
+        reply_markup=MAIN_MENU,
+    )
+
+
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
@@ -34,10 +62,38 @@ async def cmd_start(message: Message):
         "15 коротких утверждений. Нет правильных ответов — есть честные. "
         "В конце ты получишь персональный разбор: главный блок, его проявление и что с ним делать.\n\n"
         "Погружайся в состояние, не торопись.",
+        reply_markup=MAIN_MENU,
+    )
+    await message.answer(
+        "Когда будешь готова — нажми «Начать» ниже.",
         reply_markup=InlineKeyboardMarkup().add(
-            InlineKeyboardButton(text="Начать", callback_data="start_anketa")
+            InlineKeyboardButton(text="Начать диагностику", callback_data="start_anketa")
         ),
     )
+
+
+@dp.message(F.text == "Начать")
+async def menu_start(message: Message):
+    data = user_data.get(message.from_user.id) or {}
+    data["i"] = 0
+    data["answers"] = []
+    user_data[message.from_user.id] = data
+    await message.answer(
+        "Погружаемся в состояние. Отвечай изнутри, а не «как правильно». "
+        "Можешь выбрать шкалу, а можешь написать своими словами."
+    )
+    await ask_question(message.from_user.id)
+
+
+@dp.message(F.text == "Задать вопрос")
+async def menu_ask(message: Message):
+    user_data[message.from_user.id] = {"awaiting_question": True}
+    await message.answer(
+        "Напиши свой вопрос — я передам его Юнне.\n\n"
+        "Можно спросить что угодно: про блок, про деньги, про запись на сессию."
+    )
+
+
 
 
 @dp.callback_query(F.data == "start_anketa")
@@ -119,6 +175,23 @@ async def free_answer(cb: CallbackQuery):
 
 @dp.message(F.text)
 async def catch_free_text(message: Message):
+    _d = user_data.get(message.from_user.id)
+    if _d and _d.get("awaiting_question"):
+        # это вопрос для Юнны, а не ответ по анкете
+        user_data.pop(message.from_user.id, None)
+        name = message.from_user.full_name or "без имени"
+        username = message.from_user.username or ""
+        who = f"{name}" + (f" (@{username})" if username else "")
+        try:
+            await bot.send_message(
+                ADMIN_ID,
+                f"Вопрос от {who}\n\n{message.text}",
+            )
+            await message.answer("Вопрос отправлен. Юнна ответит тебе в Telegram.")
+        except Exception as e:
+            logging.warning("forward error: %s", e)
+            await message.answer("Не получилось отправить вопрос. Напиши, пожалуйста, Юнне напрямую.")
+        return
     data = user_data.get(message.from_user.id)
     if not data or not data.get("awaiting_free"):
         return
@@ -196,6 +269,7 @@ async def reminder_loop():
 
 
 async def main():
+    await set_menu()
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(reminder_loop())
     await dp.start_polling(bot)
