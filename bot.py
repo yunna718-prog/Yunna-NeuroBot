@@ -16,6 +16,16 @@ API_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 USERNAME = os.getenv("CONTACT_USERNAME", "Yunna_Sultanova")
 
+def md_escape(text: str) -> str:
+    """Экранирует символы, которые Telegram считает Markdown-разметкой."""
+    for ch in ("_", "*", "`", "["):
+        text = text.replace(ch, "\\" + ch)
+    return text
+
+
+SESSION_LINK = "https://t.me/" + USERNAME
+SESSION_TEXT = "Запись на сессию — " + md_escape("@" + USERNAME)
+
 bot = Bot(token=API_TOKEN)
 dp = Dispatcher()
 storage = Storage(os.getenv("DB_PATH", "data.sqlite3"))
@@ -24,7 +34,7 @@ user_data = {}
 REMINDER_TEXT = (
     "Юнна напоминает: твой разбор уже готов.\n\n"
     "Посмотри его и реши, что делать с главным блоком. "
-    f"Запись на сессию — @{USERNAME}"
+    "Запись на сессию — https://t.me/" + USERNAME
 )
 
 
@@ -238,7 +248,8 @@ async def finish(uid: int):
 
     pdf_buf = build_pdf("ТВОЙ РАЗБОР", detail, top, BLOCK_ADVICE, username)
 
-    lines = ["*Готово. Твой разбор:*", "", text, "", f"Сессия: @{USERNAME}"]
+    session_md = "[" + md_escape("@" + USERNAME) + "](" + SESSION_LINK + ")"
+    lines = ["*Готово. Твой разбор:*", "", text, "", "Сессия: " + session_md]
     for i, (name, pct, _v) in enumerate(detail, 1):
         lines.append(f"{i}. {name} — {pct}%")
     await bot.send_message(uid, "\n".join(lines), parse_mode="Markdown")
@@ -251,7 +262,7 @@ async def finish(uid: int):
     await bot.send_message(
         uid,
         f"Главный блок — *{top[0]}*.\n\n"
-        f"Если хочешь разобрать его напрямую, через погружение в состояние — записывайся: @{USERNAME}",
+        f"Если хочешь разобрать его напрямую, через погружение в состояние — записывайся: {session_md}",
         parse_mode="Markdown",
     )
     user_data.pop(uid, None)
